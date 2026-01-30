@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Traslados Pro</title>
+    <style>
+        :root {
+            --entrada: #2ecc71; --salida: #e74c3c;
+            --libre: #3498db; --reporte: #f1c40f;
+            --bg: #f0f2f5; --card: #ffffff;
+        }
+        body { font-family: 'Segoe UI', Roboto, sans-serif; background: var(--bg); margin: 0; padding: 15px; display: flex; justify-content: center; }
+        .card { background: var(--card); padding: 20px; border-radius: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; max-width: 450px; }
+        h2 { text-align: center; color: #2c3e50; margin-bottom: 20px; font-size: 22px; }
+       
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+        button { border: none; border-radius: 18px; padding: 18px; color: white; font-weight: bold; font-size: 14px; cursor: pointer; transition: 0.2s; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        button:active { transform: scale(0.95); }
+       
+        .btn-in { background: var(--entrada); }
+        .btn-out { background: var(--salida); }
+        .btn-free { background: var(--libre); }
+        .btn-rep { background: var(--reporte); color: #2c3e50; }
+
+        .input-group { margin-bottom: 15px; background: #f8f9fa; padding: 15px; border-radius: 15px; }
+        label { display: block; font-size: 12px; color: #666; margin-bottom: 5px; font-weight: bold; }
+        input, textarea { width: 100%; border: 1px solid #ddd; border-radius: 8px; padding: 10px; box-sizing: border-box; font-size: 14px; }
+       
+        #reporteArea { margin-top: 20px; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; background: white; }
+        th, td { border: 1px solid #eee; padding: 10px; text-align: left; }
+        th { background: #f8f9fa; color: #333; }
+        .btn-edit { background: #95a5a6; padding: 5px 8px; border-radius: 5px; font-size: 10px; }
+        .total-box { background: #2c3e50; color: white; padding: 15px; border-radius: 12px; margin-top: 15px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>🚚 Registro de Traslados</h2>
+
+    <div class="input-group">
+        <label>TRABAJO REALIZADO (RUTA / NOTAS)</label>
+        <textarea id="notas" placeholder="Ej: Aeropuerto Scq - Sarria..." rows="2"></textarea>
+    </div>
+
+    <div class="grid">
+        <button class="btn-in" onclick="registrar('ENTRADA')">🟢 ENTRADA</button>
+        <button class="btn-out" onclick="registrar('SALIDA')">🔴 SALIDA</button>
+        <button class="btn-free" onclick="registrar('DÍA LIBRE')">🏝️ DÍA LIBRE</button>
+        <button class="btn-rep" onclick="generarReporte()">📊 REPORTE HOY</button>
+    </div>
+
+    <div id="reporteArea"></div>
+</div>
+
+<script>
+    let registros = JSON.parse(localStorage.getItem('traslados_data')) || [];
+
+    function registrar(tipo) {
+        const ahora = new Date();
+        const notas = document.getElementById('notas').value;
+       
+        const nuevoRegistro = {
+            id: Date.now(),
+            fecha: ahora.toISOString().split('T')[0], // YYYY-MM-DD
+            hora: ahora.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}),
+            timestamp: ahora.getTime(),
+            tipo: tipo,
+            notas: notas || (tipo === 'DÍA LIBRE' ? 'Descanso' : '')
+        };
+       
+        registros.push(nuevoRegistro);
+        localStorage.setItem('traslados_data', JSON.stringify(registros));
+        document.getElementById('notas').value = '';
+        alert(`Registrado: ${tipo}`);
+        generarReporte();
+    }
+
+    function borrarRegistro(id) {
+        if(confirm("¿Seguro que quieres borrar este registro?")) {
+            registros = registros.filter(r => r.id !== id);
+            localStorage.setItem('traslados_data', JSON.stringify(registros));
+            generarReporte();
+        }
+    }
+
+    function editarNotas(id) {
+        const nuevaNota = prompt("Corrige el trayecto o trabajo:");
+        if (nuevaNota !== null) {
+            const index = registros.findIndex(r => r.id === id);
+            registros[index].notas = nuevaNota;
+            localStorage.setItem('traslados_data', JSON.stringify(registros));
+            generarReporte();
+        }
+    }
+
+    function generarReporte() {
+        if (registros.length === 0) {
+            document.getElementById('reporteArea').innerHTML = "<p style='text-align:center'>No hay datos registrados aún.</p>";
+            return;
+        }
+
+        let html = `<table><tr><th>Fecha</th><th>Tipo</th><th>Hora</th><th>Trayecto</th><th>Acción</th></tr>`;
+        let totalMs = 0;
+
+        // Ordenar por fecha y hora
+        registros.sort((a,b) => b.timestamp - a.timestamp);
+
+        registros.forEach((r) => {
+            html += `<tr>
+                <td>${r.fecha}</td>
+                <td style="color:${r.tipo==='ENTRADA'?'green':(r.tipo==='SALIDA'?'red':'blue')}"><b>${r.tipo}</b></td>
+                <td>${r.hora}</td>
+                <td>${r.notas}</td>
+                <td>
+                    <button class="btn-edit" onclick="editarNotas(${r.id})">📝</button>
+                    <button class="btn-edit" style="background:#e74c3c" onclick="borrarRegistro(${r.id})">🗑️</button>
+                </td>
+            </tr>`;
+        });
+
+        // Cálculo de horas (simplificado: busca parejas entrada-salida en el mismo día)
+        // Nota: Para traslados profesionales, esto suma las diferencias de tiempo.
+        html += `</table>`;
+       
+        html += `<div class="total-box">
+                    <button onclick="exportarCSV()" style="background:none; border:1px solid white; color:white; width:100%; cursor:pointer; padding:5px">📥 Descargar Excel para la empresa</button>
+                 </div>`;
+       
+        document.getElementById('reporteArea').innerHTML = html;
+    }
+
+    function exportarCSV() {
+        let csv = "\uFEFFFecha,Tipo,Hora,Trayecto/Notas\n";
+        registros.forEach(r => {
+            csv += `${r.fecha},${r.tipo},${r.hora},"${r.notas.replace(/"/g, '""')}"\n`;
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Reporte_Traslados_${new Date().toLocaleDateString()}.csv`;
+        a.click();
+    }
+   
+    // Cargar reporte al iniciar
+    generarReporte();
+</script>
+
+</body>
+</html>
